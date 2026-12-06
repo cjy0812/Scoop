@@ -561,7 +561,7 @@ Describe 'Initialize-AppInstallPath' -Tag 'Scoop', 'Windows' {
     BeforeEach {
         $appsRoot = Join-Path $TestDrive 'apps'
         $globalAppsRoot = Join-Path $TestDrive 'global-apps'
-        $target = Join-Path $TestDrive 'library\\firefox'
+        $target = Join-Path $TestDrive 'library\firefox'
         New-Item -ItemType Directory -Path $appsRoot -Force | Out-Null
         New-Item -ItemType Directory -Path $globalAppsRoot -Force | Out-Null
         Mock appsdir { if ($global) { $globalAppsRoot } else { $appsRoot } }
