@@ -560,10 +560,12 @@ Describe 'substitute' -Tag 'Scoop' {
 Describe 'Initialize-AppInstallPath' -Tag 'Scoop', 'Windows' {
     BeforeEach {
         $appsRoot = Join-Path $TestDrive 'apps'
+        $globalAppsRoot = Join-Path $TestDrive 'global-apps'
         $target = Join-Path $TestDrive 'library\\firefox'
         New-Item -ItemType Directory -Path $appsRoot -Force | Out-Null
-        Mock appsdir { $appsRoot }
-        Mock appdir { Join-Path $appsRoot $app }
+        New-Item -ItemType Directory -Path $globalAppsRoot -Force | Out-Null
+        Mock appsdir { if ($global) { $globalAppsRoot } else { $appsRoot } }
+        Mock appdir { if ($global) { Join-Path $globalAppsRoot $app } else { Join-Path $appsRoot $app } }
         Mock get_config { @{ firefox = $target } } -ParameterFilter { $name -eq 'APP_PATHS' }
         Mock abort { throw $msg }
     }
@@ -597,5 +599,30 @@ Describe 'Initialize-AppInstallPath' -Tag 'Scoop', 'Windows' {
         Mock get_config { $null } -ParameterFilter { $name -eq 'APP_PATHS' }
         { Initialize-AppInstallPath 'firefox' $false } | Should -Not -Throw
         (Join-Path $appsRoot 'firefox') | Should -Not -Exist
+    }
+}
+
+
+Describe 'Normalize-AppInstallPath' -Tag 'Scoop', 'Windows' {
+    It 'preserves a drive root' {
+        Normalize-AppInstallPath 'D:\\' | Should -Be 'D:\\'
+    }
+
+    It 'removes trailing separators from a non-root path' {
+        Normalize-AppInstallPath 'D:\\Scoop\\apps\\' | Should -Be 'D:\\Scoop\\apps'
+    }
+}
+
+Describe 'Get-AppInstallPath scope selection' -Tag 'Scoop' {
+    It 'keeps legacy string mappings scoped to user installs' {
+        Mock get_config { @{ firefox = 'D:\\Scoop\\apps\\firefox' } } -ParameterFilter { $name -eq 'APP_PATHS' }
+        Get-AppInstallPath 'firefox' $false | Should -Be 'D:\\Scoop\\apps\\firefox'
+        Get-AppInstallPath 'firefox' $true | Should -BeNullOrEmpty
+    }
+
+    It 'selects distinct user and global mappings' {
+        Mock get_config { @{ firefox = @{ user = 'D:\\Scoop\\apps\\firefox'; global = 'E:\\Scoop\\apps\\firefox' } } } -ParameterFilter { $name -eq 'APP_PATHS' }
+        Get-AppInstallPath 'firefox' $false | Should -Be 'D:\\Scoop\\apps\\firefox'
+        Get-AppInstallPath 'firefox' $true | Should -Be 'E:\\Scoop\\apps\\firefox'
     }
 }
