@@ -370,7 +370,7 @@ function modulesdir($global) { "$(basedir $global)\modules" }
 function appdir($app, $global) { "$(appsdir $global)\$app" }
 
 
-function Get-AppInstallPath($app) {
+function Get-AppInstallPath($app, $global) {
     $paths = get_config APP_PATHS
     if ($null -eq $paths) {
         return $null
@@ -384,20 +384,65 @@ function Get-AppInstallPath($app) {
         }
     }
 
+    $entry = $null
     if ($paths -is [System.Collections.IDictionary]) {
-        return $paths[$app]
+        foreach ($key in $paths.Keys) {
+            if ([String]$key -ieq $app) {
+                $entry = $paths[$key]
+                break
+            }
+        }
+    } else {
+        $property = $paths.PSObject.Properties | Where-Object { $_.Name -ieq $app } | Select-Object -First 1
+        if ($null -ne $property) {
+            $entry = $property.Value
+        }
     }
 
-    $property = $paths.PSObject.Properties | Where-Object { $_.Name -ieq $app } | Select-Object -First 1
-    if ($null -ne $property) {
-        return $property.Value
+    if ($null -eq $entry) {
+        return $null
+    }
+
+    # A string value is the legacy user-scope form. Global installs require
+    # an explicit scope-specific path to prevent local/global collisions.
+    if ($entry -is [string]) {
+        if ($global) {
+            return $null
+        }
+        return $entry
+    }
+
+    $scope = if ($global) { 'global' } else { 'user' }
+    if ($entry -is [System.Collections.IDictionary]) {
+        foreach ($key in $entry.Keys) {
+            if ([String]$key -ieq $scope) {
+                return $entry[$key]
+            }
+        }
+    } else {
+        $scopeProperty = $entry.PSObject.Properties | Where-Object { $_.Name -ieq $scope } | Select-Object -First 1
+        if ($null -ne $scopeProperty) {
+            return $scopeProperty.Value
+        }
     }
 
     return $null
 }
 
+function Normalize-AppInstallPath($path) {
+    $fullPath = [System.IO.Path]::GetFullPath([String]$path)
+    $root = [System.IO.Path]::GetPathRoot($fullPath)
+
+    # Do not trim the separator from a filesystem root (for example D:\).
+    if ($fullPath.Length -gt $root.Length) {
+        return $fullPath.TrimEnd([char[]]@('\', '/'))
+    }
+
+    return $fullPath
+}
+
 function Initialize-AppInstallPath($app, $global) {
-    $configuredPath = Get-AppInstallPath $app
+    $configuredPath = Get-AppInstallPath $app $global
     if ([String]::IsNullOrWhiteSpace([String]$configuredPath)) {
         return
     }
@@ -407,16 +452,16 @@ function Initialize-AppInstallPath($app, $global) {
     }
 
     try {
-        $targetPath = [System.IO.Path]::GetFullPath([String]$configuredPath).TrimEnd('\')
-        $appPath = [System.IO.Path]::GetFullPath((appdir $app $global)).TrimEnd('\')
-        $appsRoot = [System.IO.Path]::GetFullPath((appsdir $global)).TrimEnd('\')
+        $targetPath = Normalize-AppInstallPath $configuredPath
+        $appPath = Normalize-AppInstallPath (appdir $app $global)
+        $appsRoot = Normalize-AppInstallPath (appsdir $global)
     } catch {
         abort "Invalid app_paths target for '$app': $($_.Exception.Message)"
     }
 
     $separator = [System.IO.Path]::DirectorySeparatorChar
-    $targetPrefix = $targetPath + $separator
-    $appsPrefix = $appsRoot + $separator
+    $targetPrefix = if ($targetPath.EndsWith('\') -or $targetPath.EndsWith('/')) { $targetPath } else { $targetPath + $separator }
+    $appsPrefix = if ($appsRoot.EndsWith('\') -or $appsRoot.EndsWith('/')) { $appsRoot } else { $appsRoot + $separator }
     if ($targetPath -ieq $appsRoot -or $targetPath.StartsWith($appsPrefix, [StringComparison]::OrdinalIgnoreCase) -or $appsRoot.StartsWith($targetPrefix, [StringComparison]::OrdinalIgnoreCase)) {
         abort "The app_paths target for '$app' overlaps Scoop's apps directory."
     }
@@ -425,7 +470,7 @@ function Initialize-AppInstallPath($app, $global) {
     if ($null -ne $existing) {
         if (($existing.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
             try {
-                $resolvedPath = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $appPath -ErrorAction Stop).Path).TrimEnd('\')
+                $resolvedPath = Normalize-AppInstallPath (Resolve-Path -LiteralPath $appPath -ErrorAction Stop).Path
             } catch {
                 abort "The existing app path for '$app' is a broken reparse point; refusing to replace it."
             }
@@ -439,9 +484,9 @@ function Initialize-AppInstallPath($app, $global) {
         if ($null -ne $existingChild) {
             abort "The existing app directory for '$app' is not empty. Move it explicitly before enabling app_paths."
         }
-        Remove-Item -LiteralPath $appPath -Force -ErrorAction Stop
     }
 
+    # Validate the external target before touching the canonical Scoop path.
     $targetItem = Get-Item -LiteralPath $targetPath -Force -ErrorAction SilentlyContinue
     if ($null -ne $targetItem) {
         if (-not $targetItem.PSIsContainer) {
@@ -451,12 +496,36 @@ function Initialize-AppInstallPath($app, $global) {
         if ($null -ne $targetChild) {
             abort "The app_paths target for '$app' is not empty. Refusing to take over existing data."
         }
-    } else {
-        ensure $targetPath | Out-Null
     }
 
+    $createdTarget = $false
+    if ($null -eq $targetItem) {
+        ensure $targetPath | Out-Null
+        $createdTarget = $true
+    }
+
+    ensure (Split-Path -Parent $appsRoot) | Out-Null
     ensure $appsRoot | Out-Null
-    New-Item -ItemType Junction -Path $appPath -Target $targetPath -ErrorAction Stop | Out-Null
+
+    if ($null -ne $existing) {
+        Remove-Item -LiteralPath $appPath -Force -ErrorAction Stop
+    }
+
+    try {
+        New-Item -ItemType Junction -Path $appPath -Target $targetPath -ErrorAction Stop | Out-Null
+    } catch {
+        # Restore the original empty canonical directory if junction creation fails.
+        if ($null -ne $existing -and -not (Test-Path -LiteralPath $appPath)) {
+            New-Item -ItemType Directory -Path $appPath -Force | Out-Null
+        }
+        if ($createdTarget -and (Test-Path -LiteralPath $targetPath)) {
+            $targetChild = Get-ChildItem -LiteralPath $targetPath -Force -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($null -eq $targetChild) {
+                Remove-Item -LiteralPath $targetPath -Force -ErrorAction SilentlyContinue
+            }
+        }
+        throw
+    }
 }
 
 function versiondir($app, $version, $global) { "$(appdir $app $global)\$version" }
