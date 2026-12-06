@@ -1,6 +1,6 @@
 # Plan: Per-app external install paths
 
-> Status: Investigation / implementation plan. This file is the authoritative checklist for PR #1.
+> Status: Implementation in progress; CI and runtime validation blocked. This file is the authoritative checklist for PR #1.
 > Scope: `app_paths` routing for installed application directories. No production deployment and no changes to upstream `master`.
 
 ## 0. Repository and delivery baseline
@@ -10,7 +10,7 @@
 - [x] Confirm PR direction.
   - Evidence: PR #1 head `cjy0812:feature/per-app-library-routing`, base `cjy0812/Scoop:master`.
 - [x] Retrieve the complete PR diff and discussion.
-  - Evidence: 4 changed files: `lib/core.ps1`, `lib/install.ps1`, `libexec/scoop-config.ps1`, `test/Scoop-Core.Tests.ps1`.
+  - Evidence: current PR diff contains 6 files: this plan, `lib/core.ps1`, `lib/install.ps1`, `libexec/scoop-config.ps1`, `libexec/scoop-uninstall.ps1`, `test/Scoop-Core.Tests.ps1`.
 - [x] Identify the inherited CI workflow and test entry point.
   - Evidence: `.github/workflows/ci.yml`; `test/bin/test.ps1`.
 - [ ] Resolve why no PR workflow run/check/status exists for the current head.
@@ -18,11 +18,11 @@
 
 ## 1. Configuration and path-routing contract
 
-- [ ] Define `app_paths` as a JSON object mapping exact app names to absolute target directories.
+- [x] Define `app_paths` as a JSON object mapping app names to absolute target directories; string entries are user-only legacy form, nested `user`/`global` entries are scope-specific.
 - [ ] Confirm configuration loading uses Scoop's existing `get_config APP_PATHS` path and accepts the actual object type returned by `load_cfg`.
-- [ ] Define whether user and global installs use separate mappings or the same app-name mapping; do not silently route both scopes to one location without an explicit contract.
+- [x] Define separate user/global mappings; legacy string entries do not route global installs.
 - [ ] Validate empty, relative, malformed, root, drive-root, UNC, trailing-separator, case-variant, and duplicate/overlapping paths.
-- [ ] Preserve Scoop's canonical `apps/<app>` path by using a directory junction only where the configured mapping applies.
+- [x] Preserve Scoop's canonical `apps/<app>` path by using Scoop's existing `New-DirectoryJunction` compatibility helper.
 - [ ] Refuse to overwrite non-empty existing app data or an existing junction pointing somewhere else.
 - [ ] Ensure an existing configured target is not silently adopted if it contains data; define an explicit safe migration/adoption policy if needed.
 
@@ -30,11 +30,11 @@
 
 ### Audit findings on the current implementation (must resolve before acceptance)
 
-- [ ] **Drive-root normalization defect:** the current implementation applies `.TrimEnd('\\')` to normalized paths. A configured target such as `D:\\` becomes `D:`, which is drive-relative rather than the drive root. Preserve filesystem roots during normalization and add a regression test.
-- [ ] **User/global collision:** `Get-AppInstallPath` currently keys only by app name and ignores `$global`. A user install and a global install of the same app can therefore resolve to the same external target. Define and implement scope-aware mapping or explicitly reject ambiguous dual-scope routing.
-- [ ] **Lifecycle deletion boundary:** uninstall and cleanup contain existing recursive deletion operations around `appdir`. Verify on both supported PowerShell shells that removing the routed app root removes only the junction and never traverses/deletes unrelated external target data. Add regression tests with sentinel files outside version directories.
-- [ ] **Failure atomicity:** the current initializer can remove an empty canonical app directory before target validation/junction creation completes. Reorder validation and mutation so failures leave the original layout intact, or prove the empty directory is safely restored.
-- [ ] **Target validation coverage:** add tests for drive roots, UNC paths, malformed values, non-empty targets, conflicting/broken junctions, parent/child overlap, inaccessible/missing volumes, and global/local scope.
+- [x] **Drive-root normalization implementation:** `Normalize-AppInstallPath` preserves filesystem roots and trims separators only below the root. A Windows regression test covers `D:\\` and a normal path. Runtime result remains pending CI.
+- [x] **User/global collision implementation:** string mappings remain user-only for backward compatibility; object mappings can specify separate `user` and `global` targets. Tests cover selection; runtime result remains pending CI.
+- [ ] **Lifecycle deletion boundary:** uninstall now uses non-recursive removal for a reparse-point app root and Scoop's `New-DirectoryJunction` helper for creation. Still requires Windows runtime tests on both shells, including sentinel files. Cleanup behavior is not yet proven.
+- [x] **Failure atomicity implementation:** target validation occurs before replacing the canonical empty directory; failed junction creation restores the empty directory and removes only a newly created empty target. Runtime failure-injection tests remain pending.
+- [ ] **Target validation coverage:** drive-root normalization and scope-selection tests added. UNC, malformed values, non-empty targets, conflicting/broken junctions, parent/child overlap, inaccessible/missing volumes, and lifecycle sentinel cases still need coverage.
 
 
 - [ ] Install: create/verify routing before creating the version directory; verify failed setup does not delete or move user data.
@@ -51,7 +51,7 @@
 - [x] Reuse the repository's existing CI; do not add a duplicate workflow or third-party Action.
   - Evidence: `.github/workflows/ci.yml` already runs on `pull_request` and `workflow_dispatch`, on `windows-latest`, with `powershell` and `pwsh` shells.
 - [x] Reuse the official test entry point `./test/bin/test.ps1`.
-- [ ] Confirm the workflow is enabled and can run for this fork/PR.
+- [ ] Confirm workflow enablement: repository contents expose `.github/workflows/ci.yml`, but the workflow API lookup returns 404 and no runs/checks/status exist. This does not prove whether Actions are disabled, approval-gated, or otherwise blocked.
 - [ ] Obtain successful CI results for both existing shell matrix jobs.
 - [ ] Add focused tests for all routing and lifecycle cases above, using the repository's existing Pester conventions.
 - [ ] Ensure test cleanup removes only temporary test directories and never follows a junction into external data.
@@ -62,14 +62,14 @@
 - [ ] Review all changed lines for PowerShell 5.1 compatibility and existing Scoop conventions.
 - [ ] Review configuration naming/documentation and whether a user-facing command/help change is needed.
 - [ ] Review all path operations for junction traversal/deletion hazards.
-- [ ] Review PR comments, inline review threads, and unresolved findings.
-- [ ] Update PR body with a collapsible section identifying AI-generated content.
-- [ ] Ensure PR summary, tests, and actual workflow results agree.
-- [ ] Consider commit cleanup only if it can be done safely with a lease and without unnecessary CI churn.
+- [x] Review PR comments, inline review threads, and review submissions. Evidence: one CodeRabbit bot issue comment warns draft PRs are not automatically reviewed; zero inline review comments and zero submitted reviews. Manual review remains outstanding.
+- [x] Update PR body with a collapsible AI-generated contribution disclosure.
+- [x] PR body now explicitly states CI is not verified and lists unchecked acceptance gates.
+- [ ] Commit cleanup not performed: branch has accumulated 13 commits from sequential file updates; history rewrite is deferred until CI/implementation stabilize to avoid more churn.
 
 ## 5. Acceptance and delivery gates
 
-The PR is ready for handoff only when all of the following are true:
+The PR is **not ready for handoff** until all of the following are true:
 
 1. The behavior contract is documented and matches the implementation.
 2. Install/update/reset/uninstall/failure/global/missing-volume cases have automated coverage.
