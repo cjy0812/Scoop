@@ -605,24 +605,24 @@ Describe 'Initialize-AppInstallPath' -Tag 'Scoop', 'Windows' {
 
 Describe 'Normalize-AppInstallPath' -Tag 'Scoop', 'Windows' {
     It 'preserves a drive root' {
-        Normalize-AppInstallPath 'D:\\' | Should -Be 'D:\\'
+        Normalize-AppInstallPath 'D:\' | Should -Be 'D:\'
     }
 
     It 'removes trailing separators from a non-root path' {
-        Normalize-AppInstallPath 'D:\\Scoop\\apps\\' | Should -Be 'D:\\Scoop\\apps'
+        Normalize-AppInstallPath 'D:\Scoop\apps\' | Should -Be 'D:\Scoop\apps'
     }
 }
 
 Describe 'Get-AppInstallPath scope selection' -Tag 'Scoop' {
     It 'keeps legacy string mappings scoped to user installs' {
-        Mock get_config { @{ firefox = 'D:\\Scoop\\apps\\firefox' } } -ParameterFilter { $name -eq 'APP_PATHS' }
-        Get-AppInstallPath 'firefox' $false | Should -Be 'D:\\Scoop\\apps\\firefox'
+        Mock get_config { @{ firefox = 'D:\Scoop\apps\firefox' } } -ParameterFilter { $name -eq 'APP_PATHS' }
+        Get-AppInstallPath 'firefox' $false | Should -Be 'D:\Scoop\apps\firefox'
         Get-AppInstallPath 'firefox' $true | Should -BeNullOrEmpty
     }
 
     It 'selects distinct user and global mappings' {
-        Mock get_config { @{ firefox = @{ user = 'D:\\Scoop\\apps\\firefox'; global = 'E:\\Scoop\\apps\\firefox' } } } -ParameterFilter { $name -eq 'APP_PATHS' }
-        Get-AppInstallPath 'firefox' $false | Should -Be 'D:\\Scoop\\apps\\firefox'
-        Get-AppInstallPath 'firefox' $true | Should -Be 'E:\\Scoop\\apps\\firefox'
+        Mock get_config { @{ firefox = @{ user = 'D:\Scoop\apps\firefox'; global = 'E:\Scoop\apps\firefox' } } } -ParameterFilter { $name -eq 'APP_PATHS' }
+        Get-AppInstallPath 'firefox' $false | Should -Be 'D:\Scoop\apps\firefox'
+        Get-AppInstallPath 'firefox' $true | Should -Be 'E:\Scoop\apps\firefox'
     }
 }
