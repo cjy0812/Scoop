@@ -28,6 +28,15 @@
 
 ## 2. Application lifecycle and failure handling
 
+### Audit findings on the current implementation (must resolve before acceptance)
+
+- [ ] **Drive-root normalization defect:** the current implementation applies `.TrimEnd('\\')` to normalized paths. A configured target such as `D:\\` becomes `D:`, which is drive-relative rather than the drive root. Preserve filesystem roots during normalization and add a regression test.
+- [ ] **User/global collision:** `Get-AppInstallPath` currently keys only by app name and ignores `$global`. A user install and a global install of the same app can therefore resolve to the same external target. Define and implement scope-aware mapping or explicitly reject ambiguous dual-scope routing.
+- [ ] **Lifecycle deletion boundary:** uninstall and cleanup contain existing recursive deletion operations around `appdir`. Verify on both supported PowerShell shells that removing the routed app root removes only the junction and never traverses/deletes unrelated external target data. Add regression tests with sentinel files outside version directories.
+- [ ] **Failure atomicity:** the current initializer can remove an empty canonical app directory before target validation/junction creation completes. Reorder validation and mutation so failures leave the original layout intact, or prove the empty directory is safely restored.
+- [ ] **Target validation coverage:** add tests for drive roots, UNC paths, malformed values, non-empty targets, conflicting/broken junctions, parent/child overlap, inaccessible/missing volumes, and global/local scope.
+
+
 - [ ] Install: create/verify routing before creating the version directory; verify failed setup does not delete or move user data.
 - [ ] Update: verify version switching and the `current` junction continue to work through the routed app directory.
 - [ ] Reset: verify reset removes only version/current links and does not remove the external app root or unrelated files.
