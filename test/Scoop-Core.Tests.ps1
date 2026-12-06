@@ -555,3 +555,47 @@ Describe 'substitute' -Tag 'Scoop' {
         }
     }
 }
+
+
+Describe 'Initialize-AppInstallPath' -Tag 'Scoop', 'Windows' {
+    BeforeEach {
+        $appsRoot = Join-Path $TestDrive 'apps'
+        $target = Join-Path $TestDrive 'library\\firefox'
+        New-Item -ItemType Directory -Path $appsRoot -Force | Out-Null
+        Mock appsdir { $appsRoot }
+        Mock appdir { Join-Path $appsRoot $app }
+        Mock get_config { @{ firefox = $target } } -ParameterFilter { $name -eq 'APP_PATHS' }
+        Mock abort { throw $msg }
+    }
+
+    It 'creates a junction to the configured external directory' {
+        Initialize-AppInstallPath 'firefox' $false
+        (Get-Item -LiteralPath (Join-Path $appsRoot 'firefox') -Force).Attributes -band [IO.FileAttributes]::ReparsePoint | Should -Not -Be 0
+        (Resolve-Path -LiteralPath (Join-Path $appsRoot 'firefox')).Path | Should -Be $target
+    }
+
+    It 'is idempotent when the junction already points to the configured target' {
+        Initialize-AppInstallPath 'firefox' $false
+        { Initialize-AppInstallPath 'firefox' $false } | Should -Not -Throw
+    }
+
+    It 'refuses to replace a non-empty existing app directory' {
+        $appPath = Join-Path $appsRoot 'firefox'
+        New-Item -ItemType Directory -Path $appPath | Out-Null
+        Set-Content -Path (Join-Path $appPath 'keep.txt') -Value 'keep'
+        { Initialize-AppInstallPath 'firefox' $false } | Should -Throw '*not empty*'
+        (Join-Path $appPath 'keep.txt') | Should -Exist
+    }
+
+    It 'refuses a target nested inside Scoop apps' {
+        $script:target = Join-Path $appsRoot 'external'
+        Mock get_config { @{ firefox = $script:target } } -ParameterFilter { $name -eq 'APP_PATHS' }
+        { Initialize-AppInstallPath 'firefox' $false } | Should -Throw '*overlaps Scoop*'
+    }
+
+    It 'does nothing when the app has no configured target' {
+        Mock get_config { $null } -ParameterFilter { $name -eq 'APP_PATHS' }
+        { Initialize-AppInstallPath 'firefox' $false } | Should -Not -Throw
+        (Join-Path $appsRoot 'firefox') | Should -Not -Exist
+    }
+}
