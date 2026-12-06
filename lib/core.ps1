@@ -512,7 +512,7 @@ function Initialize-AppInstallPath($app, $global) {
     }
 
     try {
-        New-Item -ItemType Junction -Path $appPath -Target $targetPath -ErrorAction Stop | Out-Null
+        New-DirectoryJunction $appPath $targetPath | Out-Null
     } catch {
         # Restore the original empty canonical directory if junction creation fails.
         if ($null -ne $existing -and -not (Test-Path -LiteralPath $appPath)) {
