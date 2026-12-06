@@ -85,6 +85,11 @@
 # global_path: $Env:ProgramData\scoop
 #       Path to Scoop root directory for global apps.
 #
+# app_paths:
+#       JSON object mapping application names to absolute installation directories.
+#       Example: {"firefox":"D:\\ScoopLibraries\\apps\\firefox"}
+#       Scoop keeps its standard apps\\<app> path through a directory junction.
+#
 # cache_path:
 #       For downloads, defaults to 'cache' folder under Scoop root directory.
 #
