@@ -368,6 +368,97 @@ function appsdir($global) { "$(basedir $global)\apps" }
 function shimdir($global) { "$(basedir $global)\shims" }
 function modulesdir($global) { "$(basedir $global)\modules" }
 function appdir($app, $global) { "$(appsdir $global)\$app" }
+
+
+function Get-AppInstallPath($app) {
+    $paths = get_config APP_PATHS
+    if ($null -eq $paths) {
+        return $null
+    }
+
+    if ($paths -is [string]) {
+        try {
+            $paths = ConvertFrom-Json -InputObject $paths -ErrorAction Stop
+        } catch {
+            abort "Invalid 'app_paths' configuration: $($_.Exception.Message)"
+        }
+    }
+
+    if ($paths -is [System.Collections.IDictionary]) {
+        return $paths[$app]
+    }
+
+    $property = $paths.PSObject.Properties | Where-Object { $_.Name -ieq $app } | Select-Object -First 1
+    if ($null -ne $property) {
+        return $property.Value
+    }
+
+    return $null
+}
+
+function Initialize-AppInstallPath($app, $global) {
+    $configuredPath = Get-AppInstallPath $app
+    if ([String]::IsNullOrWhiteSpace([String]$configuredPath)) {
+        return
+    }
+
+    if (-not [System.IO.Path]::IsPathRooted([String]$configuredPath)) {
+        abort "The app_paths target for '$app' must be an absolute path."
+    }
+
+    try {
+        $targetPath = [System.IO.Path]::GetFullPath([String]$configuredPath).TrimEnd('\')
+        $appPath = [System.IO.Path]::GetFullPath((appdir $app $global)).TrimEnd('\')
+        $appsRoot = [System.IO.Path]::GetFullPath((appsdir $global)).TrimEnd('\')
+    } catch {
+        abort "Invalid app_paths target for '$app': $($_.Exception.Message)"
+    }
+
+    $separator = [System.IO.Path]::DirectorySeparatorChar
+    $targetPrefix = $targetPath + $separator
+    $appsPrefix = $appsRoot + $separator
+    if ($targetPath -ieq $appsRoot -or $targetPath.StartsWith($appsPrefix, [StringComparison]::OrdinalIgnoreCase) -or $appsRoot.StartsWith($targetPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+        abort "The app_paths target for '$app' overlaps Scoop's apps directory."
+    }
+
+    $existing = Get-Item -LiteralPath $appPath -Force -ErrorAction SilentlyContinue
+    if ($null -ne $existing) {
+        if (($existing.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            try {
+                $resolvedPath = [System.IO.Path]::GetFullPath((Resolve-Path -LiteralPath $appPath -ErrorAction Stop).Path).TrimEnd('\')
+            } catch {
+                abort "The existing app path for '$app' is a broken reparse point; refusing to replace it."
+            }
+            if ($resolvedPath -ieq $targetPath) {
+                return
+            }
+            abort "The existing app path for '$app' points to '$resolvedPath', not the configured target '$targetPath'."
+        }
+
+        $existingChild = Get-ChildItem -LiteralPath $appPath -Force -ErrorAction Stop | Select-Object -First 1
+        if ($null -ne $existingChild) {
+            abort "The existing app directory for '$app' is not empty. Move it explicitly before enabling app_paths."
+        }
+        Remove-Item -LiteralPath $appPath -Force -ErrorAction Stop
+    }
+
+    $targetItem = Get-Item -LiteralPath $targetPath -Force -ErrorAction SilentlyContinue
+    if ($null -ne $targetItem) {
+        if (-not $targetItem.PSIsContainer) {
+            abort "The app_paths target for '$app' exists and is not a directory."
+        }
+        $targetChild = Get-ChildItem -LiteralPath $targetPath -Force -ErrorAction Stop | Select-Object -First 1
+        if ($null -ne $targetChild) {
+            abort "The app_paths target for '$app' is not empty. Refusing to take over existing data."
+        }
+    } else {
+        ensure $targetPath | Out-Null
+    }
+
+    ensure $appsRoot | Out-Null
+    New-Item -ItemType Junction -Path $appPath -Target $targetPath -ErrorAction Stop | Out-Null
+}
+
 function versiondir($app, $version, $global) { "$(appdir $app $global)\$version" }
 
 function currentdir($app, $global) {
