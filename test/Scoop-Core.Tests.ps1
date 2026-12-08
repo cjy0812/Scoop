@@ -626,3 +626,33 @@ Describe 'Get-AppInstallPath scope selection' -Tag 'Scoop' {
         Get-AppInstallPath 'firefox' $true | Should -Be 'E:\Scoop\apps\firefox'
     }
 }
+
+
+Describe 'Get-ScoopVersionDirectories' -Tag 'Scoop' {
+    BeforeEach {
+        $appRoot = Join-Path $TestDrive 'apps\\firefox'
+        New-Item -ItemType Directory -Path $appRoot -Force | Out-Null
+        Mock appdir { $appRoot }
+    }
+
+    It 'returns only directories containing Scoop install metadata' {
+        $managed = Join-Path $appRoot '1.0.0'
+        $legacy = Join-Path $appRoot '2.0.0'
+        $userData = Join-Path $appRoot 'user-data'
+        New-Item -ItemType Directory -Path $managed, $legacy, $userData -Force | Out-Null
+        Set-Content -Path (Join-Path $managed 'scoop-install.json') -Value '{}'
+        Set-Content -Path (Join-Path $legacy 'install.json') -Value '{}'
+        Set-Content -Path (Join-Path $userData 'keep.txt') -Value 'keep'
+
+        $versions = @(Get-ScoopVersionDirectories 'firefox' $false | ForEach-Object Name)
+        $versions | Should -Contain '1.0.0'
+        $versions | Should -Contain '2.0.0'
+        $versions | Should -Not -Contain 'user-data'
+        (Join-Path $userData 'keep.txt') | Should -Exist
+    }
+
+    It 'returns an empty result when the app root does not exist' {
+        Remove-Item -LiteralPath $appRoot -Recurse -Force
+        @(Get-ScoopVersionDirectories 'firefox' $false).Count | Should -Be 0
+    }
+}
