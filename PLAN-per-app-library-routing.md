@@ -13,8 +13,10 @@
   - Evidence: current PR diff contains 6 files: this plan, `lib/core.ps1`, `lib/install.ps1`, `libexec/scoop-config.ps1`, `libexec/scoop-uninstall.ps1`, `test/Scoop-Core.Tests.ps1`.
 - [x] Identify the inherited CI workflow and test entry point.
   - Evidence: `.github/workflows/ci.yml`; `test/bin/test.ps1`.
-- [ ] Resolve why no PR workflow run/check/status exists for the current head.
-  - Evidence required: a GitHub Actions run for the PR head, or a documented repository-level reason that prevents it.
+- [x] Identify the likely CI blocker from official GitHub documentation.
+  - Evidence: this repository is a fork; GitHub documents that workflows do not run in forked repositories until Actions are enabled in the fork's Actions tab. [Official event documentation](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
+- [ ] Enable Actions in the fork and obtain approval/run evidence.
+  - Limitation: current connector can read workflow files and run status, but cannot change the repository Actions enablement setting or dispatch a workflow. A repository owner must enable Actions in the fork's Actions tab.
 
 ## 1. Configuration and path-routing contract
 
@@ -59,6 +61,7 @@
 
 ## 4. Code review and PR hygiene
 
+- [ ] **PowerShell 5.1 junction-target compatibility:** current idempotency check reads `$existing.Target`; confirm that property is populated on Windows PowerShell 5.1. If not, replace it with a supported reparse-point target reader before accepting.
 - [ ] Review all changed lines for PowerShell 5.1 compatibility and existing Scoop conventions.
 - [ ] Review configuration naming/documentation and whether a user-facing command/help change is needed.
 - [ ] Review all path operations for junction traversal/deletion hazards.
