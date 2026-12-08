@@ -104,8 +104,9 @@ if (!$apps) { exit 0 }
         Invoke-HookScript -HookType 'post_uninstall' -Manifest $manifest -Arch $architecture
     }
     # remove older versions
-    $oldVersions = @(Get-ChildItem $appDir -Name -Exclude 'current')
-    foreach ($version in $oldVersions) {
+    $oldVersions = @(Get-ScoopVersionDirectories $app $global | Where-Object { $_.Name -ne 'current' })
+    foreach ($versionItem in $oldVersions) {
+        $version = $versionItem.Name
         Write-Host "Removing older version ($version)."
         $dir = versiondir $app $version $global
         try {
