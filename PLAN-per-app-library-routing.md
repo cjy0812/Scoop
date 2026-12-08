@@ -1,6 +1,6 @@
 # Plan: Per-app external install paths
 
-> Status: Implementation in progress; CI and runtime validation blocked. This file is the authoritative checklist for PR #1.
+> Status: Implementation in progress; CI and Windows runtime validation blocked. This file is the authoritative checklist for PR #1.
 > Scope: `app_paths` routing for installed application directories. No production deployment and no changes to upstream `master`.
 
 ## 0. Repository and delivery baseline
@@ -10,7 +10,7 @@
 - [x] Confirm PR direction.
   - Evidence: PR #1 head `cjy0812:feature/per-app-library-routing`, base `cjy0812/Scoop:master`.
 - [x] Retrieve the complete PR diff and discussion.
-  - Evidence: current PR diff contains 6 files: this plan, `lib/core.ps1`, `lib/install.ps1`, `libexec/scoop-config.ps1`, `libexec/scoop-uninstall.ps1`, `test/Scoop-Core.Tests.ps1`.
+  - Evidence: current PR diff contains 7 files: this plan, `lib/core.ps1`, `lib/install.ps1`, `libexec/scoop-config.ps1`, `libexec/scoop-uninstall.ps1`, `libexec/scoop-cleanup.ps1`, `test/Scoop-Core.Tests.ps1`.
 - [x] Identify the inherited CI workflow and test entry point.
   - Evidence: `.github/workflows/ci.yml`; `test/bin/test.ps1`.
 - [x] Identify the likely CI blocker from official GitHub documentation.
@@ -33,12 +33,12 @@
 ### Audit findings on the current implementation (must resolve before acceptance)
 ### Additional data-preservation blocker
 
-- [ ] **External root cleanup policy:** Scoop's existing uninstall and cleanup loops enumerate every child under `appdir` and recursively remove entries other than `current` / the active version. With a routed external directory, an unrelated user-created file or folder at the external root can be mistaken for an old version and deleted. Decide on a safe policy (recommended: preserve the external target and all unknown root entries; remove only version directories proven to be Scoop-managed) and add sentinel-file regression tests for both uninstall and cleanup.
+- [x] **External root cleanup policy implementation:** added `Get-ScoopVersionDirectories` to identify version directories by Scoop install metadata; uninstall and cleanup now enumerate only those directories. Added a Pester helper test proving unknown root data is excluded. Full uninstall/cleanup sentinel tests and runtime validation remain pending.
 
 
 - [x] **Drive-root normalization implementation:** `Normalize-AppInstallPath` preserves filesystem roots and trims separators only below the root. A Windows regression test covers `D:\\` and a normal path. Runtime result remains pending CI.
 - [x] **User/global collision implementation:** string mappings remain user-only for backward compatibility; object mappings can specify separate `user` and `global` targets. Tests cover selection; runtime result remains pending CI.
-- [ ] **Lifecycle deletion boundary:** uninstall now uses non-recursive removal for an empty reparse-point app root and Scoop's `New-DirectoryJunction` helper for creation. This does not yet protect unrelated files encountered by the earlier old-version enumeration; cleanup behavior is also unproven. Preserve unknown external-root entries before acceptance.
+- [ ] **Lifecycle deletion boundary:** uninstall and cleanup now target only directories with Scoop install metadata, and empty reparse-point roots are removed non-recursively. Still requires real Windows tests proving junction deletion never traverses external data and sentinel files survive both commands.
 - [x] **Failure atomicity implementation:** target validation occurs before replacing the canonical empty directory; failed junction creation restores the empty directory and removes only a newly created empty target. Runtime failure-injection tests remain pending.
 - [ ] **Target validation coverage:** drive-root normalization and scope-selection tests added. UNC, malformed values, non-empty targets, conflicting/broken junctions, parent/child overlap, inaccessible/missing volumes, and lifecycle sentinel cases still need coverage.
 
@@ -66,14 +66,14 @@
 
 ## 4. Code review and PR hygiene
 
-- [ ] **PowerShell 5.1 junction-target compatibility:** current idempotency check reads `$existing.Target`; confirm that property is populated on Windows PowerShell 5.1. If not, replace it with a supported reparse-point target reader before accepting.
+- [ ] **PowerShell 5.1 junction-target compatibility:** current idempotency check reads `$existing.Target`; this has not been verified on Windows PowerShell 5.1. Must prove the property exists and returns the actual target or replace with a 5.1-compatible reparse-point reader before acceptance.
 - [ ] Review all changed lines for PowerShell 5.1 compatibility and existing Scoop conventions.
 - [ ] Review configuration naming/documentation and whether a user-facing command/help change is needed.
 - [ ] Review all path operations for junction traversal/deletion hazards.
 - [x] Review PR comments, inline review threads, and review submissions. Evidence: one CodeRabbit bot issue comment warns draft PRs are not automatically reviewed; zero inline review comments and zero submitted reviews. Manual review remains outstanding.
 - [x] Update PR body with a collapsible AI-generated contribution disclosure.
 - [x] PR body now explicitly states CI is not verified and lists unchecked acceptance gates.
-- [ ] Commit cleanup not performed: branch has accumulated 13 commits from sequential file updates; history rewrite is deferred until CI/implementation stabilize to avoid more churn.
+- [ ] Commit cleanup not performed: branch has accumulated 23 commits from sequential file updates; history rewrite is deferred until CI/implementation stabilizes to avoid more churn.
 
 ## 5. Acceptance and delivery gates
 
