@@ -31,10 +31,14 @@
 ## 2. Application lifecycle and failure handling
 
 ### Audit findings on the current implementation (must resolve before acceptance)
+### Additional data-preservation blocker
+
+- [ ] **External root cleanup policy:** Scoop's existing uninstall and cleanup loops enumerate every child under `appdir` and recursively remove entries other than `current` / the active version. With a routed external directory, an unrelated user-created file or folder at the external root can be mistaken for an old version and deleted. Decide on a safe policy (recommended: preserve the external target and all unknown root entries; remove only version directories proven to be Scoop-managed) and add sentinel-file regression tests for both uninstall and cleanup.
+
 
 - [x] **Drive-root normalization implementation:** `Normalize-AppInstallPath` preserves filesystem roots and trims separators only below the root. A Windows regression test covers `D:\\` and a normal path. Runtime result remains pending CI.
 - [x] **User/global collision implementation:** string mappings remain user-only for backward compatibility; object mappings can specify separate `user` and `global` targets. Tests cover selection; runtime result remains pending CI.
-- [ ] **Lifecycle deletion boundary:** uninstall now uses non-recursive removal for a reparse-point app root and Scoop's `New-DirectoryJunction` helper for creation. Still requires Windows runtime tests on both shells, including sentinel files. Cleanup behavior is not yet proven.
+- [ ] **Lifecycle deletion boundary:** uninstall now uses non-recursive removal for an empty reparse-point app root and Scoop's `New-DirectoryJunction` helper for creation. This does not yet protect unrelated files encountered by the earlier old-version enumeration; cleanup behavior is also unproven. Preserve unknown external-root entries before acceptance.
 - [x] **Failure atomicity implementation:** target validation occurs before replacing the canonical empty directory; failed junction creation restores the empty directory and removes only a newly created empty target. Runtime failure-injection tests remain pending.
 - [ ] **Target validation coverage:** drive-root normalization and scope-selection tests added. UNC, malformed values, non-empty targets, conflicting/broken junctions, parent/child overlap, inaccessible/missing volumes, and lifecycle sentinel cases still need coverage.
 
@@ -42,7 +46,7 @@
 - [ ] Install: create/verify routing before creating the version directory; verify failed setup does not delete or move user data.
 - [ ] Update: verify version switching and the `current` junction continue to work through the routed app directory.
 - [ ] Reset: verify reset removes only version/current links and does not remove the external app root or unrelated files.
-- [ ] Uninstall: verify uninstall removes the app routing junction without recursively deleting external target data.
+- [ ] Uninstall: verify uninstall removes the app routing junction without recursively deleting external target data or treating unknown root entries as old versions.
 - [ ] Failed install/retry: verify reruns are idempotent and recover safely from partially created target directories or junctions.
 - [ ] Global install: verify the global root is used and user/global installations cannot collide.
 - [ ] Missing external volume / inaccessible target: fail with a clear error and preserve existing data.
@@ -57,6 +61,7 @@
 - [ ] Obtain successful CI results for both existing shell matrix jobs.
 - [ ] Add focused tests for all routing and lifecycle cases above, using the repository's existing Pester conventions.
 - [ ] Ensure test cleanup removes only temporary test directories and never follows a junction into external data.
+- [ ] Add uninstall/cleanup sentinel tests proving unknown external-root files and folders survive.
 - [ ] Record run URLs, job names, and pass/fail summaries in the PR.
 
 ## 4. Code review and PR hygiene
