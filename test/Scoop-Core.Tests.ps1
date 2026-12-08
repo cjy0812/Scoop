@@ -630,7 +630,7 @@ Describe 'Get-AppInstallPath scope selection' -Tag 'Scoop' {
 
 Describe 'Get-ScoopVersionDirectories' -Tag 'Scoop' {
     BeforeEach {
-        $appRoot = Join-Path $TestDrive 'apps\\firefox'
+        $appRoot = Join-Path $TestDrive 'apps\firefox'
         New-Item -ItemType Directory -Path $appRoot -Force | Out-Null
         Mock appdir { $appRoot }
     }
