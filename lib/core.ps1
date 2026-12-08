@@ -459,6 +459,11 @@ function Initialize-AppInstallPath($app, $global) {
         abort "Invalid app_paths target for '$app': $($_.Exception.Message)"
     }
 
+    $targetRoot = [System.IO.Path]::GetPathRoot($targetPath)
+    if ($targetPath -ieq $targetRoot) {
+        abort "The app_paths target for '$app' cannot be a filesystem root."
+    }
+
     $separator = [System.IO.Path]::DirectorySeparatorChar
     $targetPrefix = if ($targetPath.EndsWith('\') -or $targetPath.EndsWith('/')) { $targetPath } else { $targetPath + $separator }
     $appsPrefix = if ($appsRoot.EndsWith('\') -or $appsRoot.EndsWith('/')) { $appsRoot } else { $appsRoot + $separator }
