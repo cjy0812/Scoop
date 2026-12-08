@@ -469,10 +469,16 @@ function Initialize-AppInstallPath($app, $global) {
     $existing = Get-Item -LiteralPath $appPath -Force -ErrorAction SilentlyContinue
     if ($null -ne $existing) {
         if (($existing.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+            # Resolve-Path expands provider paths and wildcards; it does not
+            # identify a junction's target. The FileSystem item exposes Target.
+            $junctionTarget = @($existing.Target) | Select-Object -First 1
+            if ([String]::IsNullOrWhiteSpace([String]$junctionTarget)) {
+                abort "The existing app path for '$app' is a reparse point whose target cannot be determined; refusing to reuse it."
+            }
             try {
-                $resolvedPath = Normalize-AppInstallPath (Resolve-Path -LiteralPath $appPath -ErrorAction Stop).Path
+                $resolvedPath = Normalize-AppInstallPath $junctionTarget
             } catch {
-                abort "The existing app path for '$app' is a broken reparse point; refusing to replace it."
+                abort "The existing app path for '$app' has an invalid junction target; refusing to reuse it."
             }
             if ($resolvedPath -ieq $targetPath) {
                 return
