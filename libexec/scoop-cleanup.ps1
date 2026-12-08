@@ -33,8 +33,7 @@ function cleanup($app, $global, $verbose, $cache) {
         Remove-Item "$cachedir\$app#*" -Exclude "$app#$current_version#*"
     }
     $appDir = appdir $app $global
-    $versions = Get-ChildItem $appDir -Name
-    $versions = $versions | Where-Object { $current_version -ne $_ -and $_ -ne 'current' }
+    $versions = @(Get-ScoopVersionDirectories $app $global | Where-Object { $current_version -ne $_.Name -and $_.Name -ne 'current' })
     if (!$versions) {
         if ($verbose) { success "$app is already clean" }
         return
@@ -42,21 +41,23 @@ function cleanup($app, $global, $verbose, $cache) {
 
     Write-Host -f yellow "Removing $app`:" -NoNewline
     $versions | ForEach-Object {
-        $version = $_
+        $version = $_.Name
         Write-Host " $version" -NoNewline
         $dir = versiondir $app $version $global
         # unlink all potential old link before doing recursive Remove-Item
         unlink_persist_data (installed_manifest $app $version $global) $dir
         Remove-Item $dir -ErrorAction Stop -Recurse -Force
     }
-    $leftVersions = Get-ChildItem $appDir
-    if ($leftVersions.Length -eq 1 -and $leftVersions.Name -eq 'current' -and $leftVersions.LinkType) {
-        attrib $leftVersions.FullName -R /L
-        Remove-Item $leftVersions.FullName -ErrorAction Stop -Force
-        $leftVersions = $null
+    $leftVersions = @(Get-ChildItem -LiteralPath $appDir -Force)
+    if ($leftVersions.Count -eq 1 -and $leftVersions[0].Name -eq 'current' -and $leftVersions[0].LinkType) {
+        attrib $leftVersions[0].FullName -R /L
+        Remove-Item -LiteralPath $leftVersions[0].FullName -ErrorAction Stop -Force
+        $leftVersions = @()
     }
-    if (!$leftVersions) {
-        Remove-Item $appDir -ErrorAction Stop -Force
+    if ($leftVersions.Count -eq 0) {
+        # Remove only an empty app root. For a routed app root this removes
+        # the junction itself; unknown user entries are deliberately retained.
+        Remove-Item -LiteralPath $appDir -ErrorAction Stop -Force
     }
     Write-Host ''
 }
