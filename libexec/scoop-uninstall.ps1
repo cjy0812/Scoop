@@ -104,8 +104,9 @@ if (!$apps) { exit 0 }
         Invoke-HookScript -HookType 'post_uninstall' -Manifest $manifest -Arch $architecture
     }
     # remove older versions
-    $oldVersions = @(Get-ChildItem $appDir -Name -Exclude 'current')
-    foreach ($version in $oldVersions) {
+    $oldVersions = @(Get-ScoopVersionDirectories $app $global | Where-Object { $_.Name -ne 'current' })
+    foreach ($versionItem in $oldVersions) {
+        $version = $versionItem.Name
         Write-Host "Removing older version ($version)."
         $dir = versiondir $app $version $global
         try {
@@ -121,13 +122,20 @@ if (!$apps) { exit 0 }
         attrib $currentDir -R /L
         Remove-Item $currentDir -ErrorAction Stop -Force
     }
-    if (!(Get-ChildItem $appDir)) {
+    if (!(Get-ChildItem -LiteralPath $appDir -Force | Select-Object -First 1)) {
         try {
-            # if last install failed, the directory seems to be locked and this
-            # will throw an error about the directory not existing
-            Remove-Item $appdir -Recurse -Force -ErrorAction Stop
+            # appDir can be a routing junction to an external library. Remove
+            # the junction itself without recursive traversal into its target.
+            $appRootItem = Get-Item -LiteralPath $appDir -Force -ErrorAction SilentlyContinue
+            if ($null -ne $appRootItem -and ($appRootItem.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) {
+                Remove-Item -LiteralPath $appDir -Force -ErrorAction Stop
+            } else {
+                # if last install failed, the directory seems to be locked and this
+                # will throw an error about the directory not existing
+                Remove-Item -LiteralPath $appDir -Recurse -Force -ErrorAction Stop
+            }
         } catch {
-            if ((Test-Path $appdir)) { throw } # only throw if the dir still exists
+            if ((Test-Path -LiteralPath $appDir)) { throw } # only throw if the dir still exists
         }
     }
 

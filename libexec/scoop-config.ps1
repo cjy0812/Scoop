@@ -85,6 +85,13 @@
 # global_path: $Env:ProgramData\scoop
 #       Path to Scoop root directory for global apps.
 #
+# app_paths:
+#       JSON object mapping application names to absolute installation directories.
+#       A string value applies to user installs only (legacy form).
+#       Use {"firefox":{"user":"D:\\Scoop\\apps\\firefox","global":"E:\\Scoop\\apps\\firefox"}}
+#       to configure separate user/global targets. Scoop keeps its standard
+#       apps\\<app> path through a directory junction.
+#
 # cache_path:
 #       For downloads, defaults to 'cache' folder under Scoop root directory.
 #

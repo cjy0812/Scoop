@@ -5,6 +5,23 @@ function nightly_version($quiet = $false) {
     return "nightly-$(Get-Date -Format 'yyyyMMdd')"
 }
 
+# Return only directories that contain Scoop installation metadata.
+# Unknown entries in an app root may be user data (especially when app_paths
+# routes the app to an external library) and must never be treated as versions.
+function Get-ScoopVersionDirectories($app, $global) {
+    $appPath = appdir $app $global
+    if (-not (Test-Path -LiteralPath $appPath -PathType Container)) {
+        return @()
+    }
+
+    Get-ChildItem -LiteralPath $appPath -Directory -Force | Where-Object {
+        $_.Name -ne 'current' -and (
+            (Test-Path -LiteralPath (Join-Path $_.FullName 'scoop-install.json')) -or
+            (Test-Path -LiteralPath (Join-Path $_.FullName 'install.json'))
+        )
+    }
+}
+
 function install_app($app, $architecture, $global, $suggested, $use_cache = $true, $check_hash = $true) {
     $app, $manifest, $bucket, $url = Get-Manifest $app
 
@@ -45,6 +62,7 @@ function install_app($app, $architecture, $global, $suggested, $use_cache = $tru
     }
     Write-Output "Installing '$app' ($version) [$architecture]$(if ($bucket) { " from '$bucket' bucket" } elseif ($url -like (usermanifestsdir) + '\*') { ' from generated manifest' } else { " from '$url'" })"
 
+    Initialize-AppInstallPath $app $global
     $dir = ensure (versiondir $app $version $global)
     $original_dir = $dir # keep reference to real (not linked) directory
     $persist_dir = persistdir $app $global

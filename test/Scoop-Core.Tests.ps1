@@ -555,3 +555,104 @@ Describe 'substitute' -Tag 'Scoop' {
         }
     }
 }
+
+
+Describe 'Initialize-AppInstallPath' -Tag 'Scoop', 'Windows' {
+    BeforeEach {
+        $appsRoot = Join-Path $TestDrive 'apps'
+        $globalAppsRoot = Join-Path $TestDrive 'global-apps'
+        $target = Join-Path $TestDrive 'library\firefox'
+        New-Item -ItemType Directory -Path $appsRoot -Force | Out-Null
+        New-Item -ItemType Directory -Path $globalAppsRoot -Force | Out-Null
+        Mock appsdir { if ($global) { $globalAppsRoot } else { $appsRoot } }
+        Mock appdir { if ($global) { Join-Path $globalAppsRoot $app } else { Join-Path $appsRoot $app } }
+        Mock get_config { @{ firefox = $target } } -ParameterFilter { $name -eq 'APP_PATHS' }
+        Mock abort { throw $msg }
+    }
+
+    It 'creates a junction to the configured external directory' {
+        Initialize-AppInstallPath 'firefox' $false
+        (Get-Item -LiteralPath (Join-Path $appsRoot 'firefox') -Force).Attributes -band [IO.FileAttributes]::ReparsePoint | Should -Not -Be 0
+        (Resolve-Path -LiteralPath (Join-Path $appsRoot 'firefox')).Path | Should -Be $target
+    }
+
+    It 'is idempotent when the junction already points to the configured target' {
+        Initialize-AppInstallPath 'firefox' $false
+        { Initialize-AppInstallPath 'firefox' $false } | Should -Not -Throw
+    }
+
+    It 'refuses to replace a non-empty existing app directory' {
+        $appPath = Join-Path $appsRoot 'firefox'
+        New-Item -ItemType Directory -Path $appPath | Out-Null
+        Set-Content -Path (Join-Path $appPath 'keep.txt') -Value 'keep'
+        { Initialize-AppInstallPath 'firefox' $false } | Should -Throw '*not empty*'
+        (Join-Path $appPath 'keep.txt') | Should -Exist
+    }
+
+    It 'refuses a target nested inside Scoop apps' {
+        $script:target = Join-Path $appsRoot 'external'
+        Mock get_config { @{ firefox = $script:target } } -ParameterFilter { $name -eq 'APP_PATHS' }
+        { Initialize-AppInstallPath 'firefox' $false } | Should -Throw '*overlaps Scoop*'
+    }
+
+    It 'does nothing when the app has no configured target' {
+        Mock get_config { $null } -ParameterFilter { $name -eq 'APP_PATHS' }
+        { Initialize-AppInstallPath 'firefox' $false } | Should -Not -Throw
+        (Join-Path $appsRoot 'firefox') | Should -Not -Exist
+    }
+}
+
+
+Describe 'Normalize-AppInstallPath' -Tag 'Scoop', 'Windows' {
+    It 'preserves a drive root' {
+        Normalize-AppInstallPath 'D:\' | Should -Be 'D:\'
+    }
+
+    It 'removes trailing separators from a non-root path' {
+        Normalize-AppInstallPath 'D:\Scoop\apps\' | Should -Be 'D:\Scoop\apps'
+    }
+}
+
+Describe 'Get-AppInstallPath scope selection' -Tag 'Scoop' {
+    It 'keeps legacy string mappings scoped to user installs' {
+        Mock get_config { @{ firefox = 'D:\Scoop\apps\firefox' } } -ParameterFilter { $name -eq 'APP_PATHS' }
+        Get-AppInstallPath 'firefox' $false | Should -Be 'D:\Scoop\apps\firefox'
+        Get-AppInstallPath 'firefox' $true | Should -BeNullOrEmpty
+    }
+
+    It 'selects distinct user and global mappings' {
+        Mock get_config { @{ firefox = @{ user = 'D:\Scoop\apps\firefox'; global = 'E:\Scoop\apps\firefox' } } } -ParameterFilter { $name -eq 'APP_PATHS' }
+        Get-AppInstallPath 'firefox' $false | Should -Be 'D:\Scoop\apps\firefox'
+        Get-AppInstallPath 'firefox' $true | Should -Be 'E:\Scoop\apps\firefox'
+    }
+}
+
+
+Describe 'Get-ScoopVersionDirectories' -Tag 'Scoop' {
+    BeforeEach {
+        $appRoot = Join-Path $TestDrive 'apps\firefox'
+        New-Item -ItemType Directory -Path $appRoot -Force | Out-Null
+        Mock appdir { $appRoot }
+    }
+
+    It 'returns only directories containing Scoop install metadata' {
+        $managed = Join-Path $appRoot '1.0.0'
+        $legacy = Join-Path $appRoot '2.0.0'
+        $userData = Join-Path $appRoot 'user-data'
+        New-Item -ItemType Directory -Path $managed, $legacy, $userData -Force | Out-Null
+        Set-Content -Path (Join-Path $managed 'scoop-install.json') -Value '{}'
+        Set-Content -Path (Join-Path $legacy 'install.json') -Value '{}'
+        Set-Content -Path (Join-Path $userData 'keep.txt') -Value 'keep'
+
+        $versions = @(Get-ScoopVersionDirectories 'firefox' $false | ForEach-Object Name)
+        $versions | Should -Contain '1.0.0'
+        $versions | Should -Contain '2.0.0'
+        $versions | Should -Not -Contain 'user-data'
+        (Join-Path $userData 'keep.txt') | Should -Exist
+    }
+
+    It 'returns an empty result when the app root does not exist' {
+        Remove-Item -LiteralPath $appRoot -Recurse -Force
+        @(Get-ScoopVersionDirectories 'firefox' $false).Count | Should -Be 0
+    }
+}
