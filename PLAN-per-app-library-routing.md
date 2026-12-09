@@ -73,7 +73,7 @@
 - [x] Review PR comments, inline review threads, and review submissions. Evidence: one CodeRabbit bot issue comment warns draft PRs are not automatically reviewed; zero inline review comments and zero submitted reviews. Manual review remains outstanding.
 - [x] Update PR body with a collapsible AI-generated contribution disclosure.
 - [x] PR body now explicitly states CI is not verified and lists unchecked acceptance gates.
-- [ ] Commit cleanup not performed: branch has accumulated 23 commits from sequential file updates; history rewrite is deferred until CI/implementation stabilizes to avoid more churn.
+- [ ] Commit cleanup not performed: branch has accumulated 24 commits from sequential file updates; history rewrite is deferred until CI/implementation stabilizes to avoid more churn.
 
 ## 5. Acceptance and delivery gates
 
